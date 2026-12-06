@@ -9,7 +9,7 @@ Nothing. No accounts, ads, analytics or trackers. We do not receive, store or se
 ## Where your data lives
 
 - The fittings list and ticks are kept in the app's storage on this phone.
-- Photos are saved in Pictures/Moorings on this phone.
+- Photos are saved in Pictures/Moorings on this phone, each shrunk to about 200 KB. When that folder reaches 10 MB, new photos go to Pictures/Moorings part 2 (then part 3…).
 
 ## Permissions
 
