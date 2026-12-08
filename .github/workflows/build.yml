@@ -421,6 +421,44 @@ jobs:
             .sp .nm{flex:1;min-width:0;font:13px/1.3 ui-monospace,Consolas,monospace;word-break:break-word}
             .sp .del{flex:none;min-height:48px;border:0;border-radius:10px;padding:0 14px;background:var(--bad);color:#fff;font-size:15px;font-weight:700}
             #sheetClose{display:block;width:100%;margin-top:12px}
+            #toast{z-index:60}
+            #rv{position:fixed;inset:0;z-index:40;background:#000;color:#fff;display:none;flex-direction:column;
+              font:16px system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+            #rv.show{display:flex}
+            #rv .top{flex:none;display:flex;align-items:center;gap:8px;padding:12px 14px;font:700 17px ui-monospace,Consolas,monospace}
+            #rv .top span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+            #rv .top small{font:600 12px system-ui,sans-serif;background:#2b6cb0;border-radius:6px;padding:2px 7px;display:none}
+            #rv.edited .top small{display:inline}
+            #rvStage{flex:1;position:relative;overflow:hidden;touch-action:none;margin:0 10px}
+            #rvStage img,#rvStage canvas{position:absolute;display:block}
+            #rvBox{position:absolute;box-shadow:0 0 0 9999px rgba(0,0,0,.6);outline:2px solid #fff;display:none;touch-action:none;
+              background-image:linear-gradient(rgba(255,255,255,.35),rgba(255,255,255,.35)),linear-gradient(rgba(255,255,255,.35),rgba(255,255,255,.35)),
+                linear-gradient(90deg,rgba(255,255,255,.35),rgba(255,255,255,.35)),linear-gradient(90deg,rgba(255,255,255,.35),rgba(255,255,255,.35));
+              background-size:100% 1px,100% 1px,1px 100%,1px 100%;background-repeat:no-repeat;
+              background-position:0 33.33%,0 66.66%,33.33% 0,66.66% 0}
+            #rv.crop #rvBox{display:block}
+            #rvBox i{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px}
+            #rvBox i::after{content:"";position:absolute;left:12px;top:12px;width:20px;height:20px;border:4px solid #fff}
+            #rvBox i.nw{left:0;top:0}#rvBox i.nw::after{border-right:0;border-bottom:0}
+            #rvBox i.ne{left:100%;top:0}#rvBox i.ne::after{border-left:0;border-bottom:0}
+            #rvBox i.sw{left:0;top:100%}#rvBox i.sw::after{border-right:0;border-top:0}
+            #rvBox i.se{left:100%;top:100%}#rvBox i.se::after{border-left:0;border-top:0}
+            #rvBox i.n,#rvBox i.s{left:50%}#rvBox i.n{top:0}#rvBox i.s{top:100%}
+            #rvBox i.w,#rvBox i.e{top:50%}#rvBox i.w{left:0}#rvBox i.e{left:100%}
+            #rvBox i.n::after,#rvBox i.s::after{width:24px;height:0;left:10px;top:20px;border:0;border-top:4px solid #fff}
+            #rvBox i.w::after,#rvBox i.e::after{width:0;height:24px;left:20px;top:10px;border:0;border-left:4px solid #fff}
+            #rvBox.fixed i.n,#rvBox.fixed i.s,#rvBox.fixed i.w,#rvBox.fixed i.e{display:none}
+            #rv .bot{flex:none;padding:10px 10px 16px}
+            #rv .row3{display:flex;gap:10px}
+            #rv .row3 button{flex:1;min-height:56px;border:0;border-radius:14px;font:700 17px system-ui,sans-serif;background:#2a3038;color:#fff}
+            #rv .row3 button.ok{background:#1f7a3f}
+            #rv .row3 button:disabled{opacity:.5}
+            #rv .ratios{display:none;gap:8px;justify-content:center;margin-bottom:10px;flex-wrap:wrap}
+            #rv.crop .ratios{display:flex}
+            #rv .ratios button{min-height:40px;min-width:56px;border:1px solid #555;border-radius:20px;background:transparent;color:#ddd;font:600 14px system-ui,sans-serif;padding:0 12px}
+            #rv .ratios button.on{background:#fff;color:#000;border-color:#fff}
+            #rv .rvMain,#rv.crop .rvCrop{display:flex}
+            #rv .rvCrop,#rv.crop .rvMain{display:none}
           </style>
           </head>
           <body>
@@ -465,6 +503,32 @@ jobs:
               <button class="btn primary" id="dlgSave">Save</button>
             </div>
           </dialog>
+
+          <div id="rv" role="dialog" aria-modal="true" aria-label="Check the photo">
+            <div class="top"><span id="rvTitle"></span><small>cropped</small></div>
+            <div id="rvStage">
+              <img id="rvImg" alt="">
+              <canvas id="rvCanvas"></canvas>
+              <div id="rvBox"><i class="nw" data-h="nw"></i><i class="ne" data-h="ne"></i><i class="sw" data-h="sw"></i><i class="se" data-h="se"></i>
+                <i class="n" data-h="n"></i><i class="s" data-h="s"></i><i class="w" data-h="w"></i><i class="e" data-h="e"></i></div>
+            </div>
+            <div class="bot">
+              <div class="ratios" id="rvRatios">
+                <button data-r="0" class="on">Free</button><button data-r="1">1:1</button><button data-r="1.3333">4:3</button><button data-r="0.75">3:4</button><button data-r="1.7778">16:9</button>
+              </div>
+              <div class="row3 rvMain">
+                <button id="rvRetake">↺ Retake</button>
+                <button id="rvCropBtn">✂ Crop</button>
+                <button id="rvOk" class="ok">✓ OK</button>
+              </div>
+              <div class="row3 rvCrop">
+                <button id="rvCancel">Cancel</button>
+                <button id="rvRotate" aria-label="Rotate">⟳ 90°</button>
+                <button id="rvReset">Reset</button>
+                <button id="rvDone" class="ok">✓ Done</button>
+              </div>
+            </div>
+          </div>
 
           <dialog id="sheet">
             <h3 id="sheetTitle"></h3>
@@ -707,9 +771,158 @@ jobs:
             render();
           };
 
+          /* ---- review screen after the camera: Retake / Crop / OK (like good camera apps) ---- */
+          const rv = { on:false, code:"", name:"", folder:"", uri:"", img:new Image(), edit:null, work:null, busy:false };
+          const FULL = ()=>({rot:0, x:0, y:0, w:1, h:1, ratio:0});
+          window.onPhotoReview = (code, name, folder, uri, pic)=>{
+            Object.assign(rv, {on:true, code, name, folder, uri, edit:FULL(), work:null, busy:false});
+            $("rvTitle").textContent = name.replace(/\.jpg$/i,"");
+            $("rv").className = "show";
+            $("rvOk").disabled = $("rvRetake").disabled = false;
+            rv.img.onload = ()=>drawReview();
+            rv.img.src = pic;
+            if(navigator.vibrate) navigator.vibrate(30);
+          };
+          window.onPhotoDiscarded = ()=>{};
+          function rvClose(){ rv.on = false; $("rv").className = ""; rv.img.removeAttribute("src"); }
+
+          /* size of the picture after rotation */
+          function rotSize(rot){ const w = rv.img.naturalWidth, h = rv.img.naturalHeight; return rot%180 ? [h,w] : [w,h]; }
+          /* fits a w×h picture into the stage, returns {l,t,dw,dh} in CSS px */
+          function fitStage(w, h, pad){
+            const st = $("rvStage"), W = st.clientWidth - 2*pad, H = st.clientHeight - 2*pad;
+            const s = Math.min(W/w, H/h);
+            const dw = w*s, dh = h*s;
+            return { l:(st.clientWidth-dw)/2, t:(st.clientHeight-dh)/2, dw, dh };
+          }
+          /* draws (part of) the photo on the canvas: rotated, optionally only the crop box */
+          function paint(e, cropOnly, pad){
+            const cv = $("rvCanvas"), [rw, rh] = rotSize(e.rot);
+            const sw = cropOnly ? rw*e.w : rw, sh = cropOnly ? rh*e.h : rh;
+            const f = fitStage(sw, sh, pad), dpr = window.devicePixelRatio || 1;
+            cv.width = Math.max(1, Math.round(f.dw*dpr)); cv.height = Math.max(1, Math.round(f.dh*dpr));
+            Object.assign(cv.style, {left:f.l+"px", top:f.t+"px", width:f.dw+"px", height:f.dh+"px"});
+            const g = cv.getContext("2d"), k = cv.width / sw;
+            g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,cv.width,cv.height);
+            g.scale(k, k);
+            if(cropOnly) g.translate(-e.x*rw, -e.y*rh);
+            g.translate(rw/2, rh/2); g.rotate(e.rot*Math.PI/180);
+            g.drawImage(rv.img, -rv.img.naturalWidth/2, -rv.img.naturalHeight/2);
+            return f;
+          }
+          function isFull(e){ return !e.rot && e.x<0.001 && e.y<0.001 && e.w>0.999 && e.h>0.999; }
+          function drawReview(){
+            if(!rv.on || !rv.img.naturalWidth) return;
+            $("rvImg").style.display = "none";
+            if(rv.work){ drawCrop(); return; }
+            paint(rv.edit, true, 0);
+            $("rv").classList.toggle("edited", !isFull(rv.edit));
+          }
+          window.addEventListener("resize", ()=>{ if(rv.on) drawReview(); });
+
+          /* ---- crop mode ---- */
+          let rvFrame = null;   // where the whole rotated picture is drawn
+          function drawCrop(){
+            rvFrame = paint(rv.work, false, 22);
+            const e = rv.work, b = $("rvBox");
+            Object.assign(b.style, {left:(rvFrame.l + e.x*rvFrame.dw)+"px", top:(rvFrame.t + e.y*rvFrame.dh)+"px",
+              width:(e.w*rvFrame.dw)+"px", height:(e.h*rvFrame.dh)+"px"});
+            b.classList.toggle("fixed", !!e.ratio);
+            document.querySelectorAll("#rvRatios button").forEach(x=>x.classList.toggle("on", +x.dataset.r === e.ratio));
+          }
+          /* largest centred box with picture ratio r (w/h in pixels), 0 = whole picture */
+          function ratioBox(r, rot){
+            if(!r) return {x:0, y:0, w:1, h:1};
+            const [rw, rh] = rotSize(rot);
+            let w = 1, h = (rw/r)/rh;
+            if(h > 1){ h = 1; w = (rh*r)/rw; }
+            return {x:(1-w)/2, y:(1-h)/2, w, h};
+          }
+          $("rvCropBtn").onclick = ()=>{ rv.work = Object.assign({}, rv.edit); $("rv").classList.add("crop"); drawCrop(); };
+          $("rvCancel").onclick = ()=>{ rv.work = null; $("rv").classList.remove("crop"); drawReview(); };
+          $("rvDone").onclick = ()=>{ rv.edit = rv.work; rv.work = null; $("rv").classList.remove("crop"); drawReview(); };
+          $("rvReset").onclick = ()=>{ rv.work = FULL(); drawCrop(); };
+          $("rvRotate").onclick = ()=>{
+            const e = rv.work; e.rot = (e.rot + 90) % 360;
+            Object.assign(e, ratioBox(e.ratio, e.rot));
+            drawCrop();
+          };
+          document.querySelectorAll("#rvRatios button").forEach(x=>x.onclick = ()=>{
+            const e = rv.work; e.ratio = +x.dataset.r;
+            if(e.ratio){
+              const nb = ratioBox(e.ratio, e.rot), cx = e.x + e.w/2, cy = e.y + e.h/2, s = 0.9;
+              e.w = nb.w*s; e.h = nb.h*s;
+              e.x = Math.min(Math.max(cx - e.w/2, 0), 1 - e.w); e.y = Math.min(Math.max(cy - e.h/2, 0), 1 - e.h);
+            }
+            drawCrop();
+          });
+
+          /* dragging: corners / edges resize, inside moves */
+          (function(){
+            let drag = null;
+            const MIN = 48;   // px on screen
+            const clamp = (v, a, b)=>Math.min(Math.max(v, a), b);
+            $("rvBox").addEventListener("pointerdown", ev=>{
+              if(!rv.work) return;
+              ev.preventDefault();
+              $("rvBox").setPointerCapture(ev.pointerId);
+              drag = { h: ev.target.dataset.h || "move", x0: ev.clientX, y0: ev.clientY, s: Object.assign({}, rv.work) };
+            });
+            $("rvBox").addEventListener("pointermove", ev=>{
+              if(!drag || !rv.work) return;
+              const e = rv.work, s = drag.s, F = rvFrame;
+              const dx = (ev.clientX - drag.x0)/F.dw, dy = (ev.clientY - drag.y0)/F.dh;
+              const mw = MIN/F.dw, mh = MIN/F.dh;
+              if(drag.h === "move"){
+                e.x = clamp(s.x + dx, 0, 1 - s.w); e.y = clamp(s.y + dy, 0, 1 - s.h);
+              } else {
+                let L = s.x, T = s.y, R = s.x + s.w, B = s.y + s.h;
+                const hh = drag.h;
+                if(hh.includes("w")) L = clamp(L + dx, 0, R - mw);
+                if(hh.includes("e")) R = clamp(R + dx, L + mw, 1);
+                if(hh.includes("n")) T = clamp(T + dy, 0, B - mh);
+                if(hh.includes("s")) B = clamp(B + dy, T + mh, 1);
+                if(e.ratio && hh.length === 2){
+                  /* keep the ratio: width decides, opposite corner stays put */
+                  const [rw, rh] = rotSize(e.rot), k = rw/(rh*e.ratio);   // h = w*k
+                  let w = R - L, h = w*k;
+                  const maxH = hh.includes("n") ? B : 1 - T;
+                  const maxW = hh.includes("w") ? R : 1 - L;
+                  if(h > maxH){ h = maxH; w = h/k; }
+                  if(w > maxW){ w = maxW; h = w*k; }
+                  if(w < mw){ w = mw; h = w*k; }
+                  if(hh.includes("w")) L = R - w; else R = L + w;
+                  if(hh.includes("n")) T = B - h; else B = T + h;
+                }
+                e.x = L; e.y = T; e.w = R - L; e.h = B - T;
+              }
+              drawCrop();
+            });
+            const end = ()=>{ drag = null; };
+            $("rvBox").addEventListener("pointerup", end);
+            $("rvBox").addEventListener("pointercancel", end);
+          })();
+
+          /* ---- the three main buttons ---- */
+          $("rvRetake").onclick = ()=>{
+            if(rv.busy) return;
+            const code = rv.code, uri = rv.uri;
+            rvClose();
+            if(window.Android && Android.discardPhoto) Android.discardPhoto(uri);
+            setTimeout(()=>shoot(code), 250);
+          };
+          $("rvOk").onclick = ()=>{
+            if(rv.busy) return;
+            rv.busy = true; $("rvOk").disabled = $("rvRetake").disabled = true;
+            const e = rv.edit, full = isFull(e);
+            toast(full ? "Saving…" : "Cropping and saving…");
+            Android.acceptPhoto(rv.code, rv.name, rv.folder, rv.uri, e.rot, full ? 0 : e.x, full ? 0 : e.y, full ? 0 : e.w, full ? 0 : e.h);
+          };
+
           /* ---- camera ---- */
           /* Native app: Android.takePhoto(code, fileName) opens the camera and saves to Pictures/Moorings */
           window.onPhotoResult = (code, fname, ok, folder, uri)=>{
+            if(rv.on && (!uri || uri === rv.uri)) rvClose();
             if(!ok){ toast("Photo not saved"); return; }
             folder = folder || "Moorings";
             const prevFolder = store.get("mc_folder", "Moorings");
@@ -781,6 +994,11 @@ jobs:
           $("qClear").onclick = ()=>{ clearSearch(); $("q").focus(); };
           /* Back key: first clears the search, then closes the app */
           window.handleBack = ()=>{
+            if(rv.on){
+              if(rv.work) $("rvCancel").click();
+              else toast("Choose ✓ OK or ↺ Retake");
+              return true;
+            }
             if($("sheet").open){ closeSheet(); return true; }
             if($("dlg").open){ $("dlg").close(); return true; }
             if(query){ clearSearch(); return true; }
@@ -1114,6 +1332,7 @@ jobs:
           import android.database.Cursor;
           import android.graphics.Bitmap;
           import android.graphics.ImageDecoder;
+          import android.graphics.Matrix;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
@@ -1186,6 +1405,30 @@ jobs:
                   @JavascriptInterface
                   public void deletePhoto(final String id, final String uri, final String name, final String folder) {
                       pool.execute(() -> removePhoto(id, uri, name, folder));
+                  }
+
+                  /** Review screen: OK. Applies the crop (if any), shrinks to ~200 KB, then window.onPhotoResult(...). */
+                  @JavascriptInterface
+                  public void acceptPhoto(final String code, final String name, final String folder, final String uri,
+                                          final int rot, final double x, final double y, final double w, final double h) {
+                      pool.execute(() -> {
+                          Uri u = ours(uri);
+                          if (u == null) { runOnUiThread(() -> deliver(code, name, false, folder)); return; }
+                          boolean edit = rot % 360 != 0 || (w > 0 && h > 0 && (x > 0.001 || y > 0.001 || w < 0.999 || h < 0.999));
+                          if (!edit || !editInPlace(u, rot, x, y, w > 0 ? w : 1, h > 0 ? h : 1)) shrinkInPlace(u);
+                          final String real = displayName(u, name);
+                          runOnUiThread(() -> deliver(code, real, true, folder, uri));
+                      });
+                  }
+
+                  /** Review screen: Retake. Deletes the photo just taken. */
+                  @JavascriptInterface
+                  public void discardPhoto(final String uri) {
+                      pool.execute(() -> {
+                          Uri u = ours(uri);
+                          if (u != null) try { getContentResolver().delete(u, null, null); } catch (Exception ignored) { }
+                          js("window.onPhotoDiscarded&&window.onPhotoDiscarded(" + q(uri) + ")");
+                      });
                   }
 
                   /** Small preview as a data: URL, or "" if the photo is gone. */
@@ -1341,31 +1584,92 @@ jobs:
               void shrinkInPlace(Uri u) {
                   try {
                       if (fileSize(u) <= TARGET) return;
-                      Bitmap b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), u), (dec, info, so) -> {
-                          int w = info.getSize().getWidth(), h = info.getSize().getHeight(), m = Math.max(w, h);
-                          if (m > 1600) { float sc = 1600f / m; dec.setTargetSize(Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc))); }
-                          dec.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-                      });
-                      ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                      int[] qs = {80, 70, 60, 50};
-                      boolean fits = false;
-                      for (int step = 0; step < 8 && !fits; step++) {
-                          for (int q : qs) {
-                              bo.reset();
-                              b.compress(Bitmap.CompressFormat.JPEG, q, bo);
-                              if (bo.size() <= TARGET) { fits = true; break; }
-                          }
-                          if (fits || Math.max(b.getWidth(), b.getHeight()) < 500) break;
-                          Bitmap s2 = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * 0.8f)), Math.max(1, Math.round(b.getHeight() * 0.8f)), true);
+                      write(u, fit(decode(u, 1600)));
+                  } catch (Throwable ignored) { }
+              }
+
+              /** Decodes with EXIF rotation applied, longest side at most maxSide. */
+              Bitmap decode(Uri u, int maxSide) throws java.io.IOException {
+                  return ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), u), (dec, info, so) -> {
+                      int w = info.getSize().getWidth(), h = info.getSize().getHeight(), m = Math.max(w, h);
+                      if (m > maxSide) { float sc = (float) maxSide / m; dec.setTargetSize(Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc))); }
+                      dec.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                  });
+              }
+
+              /** JPEG of at most ~200 KB: lowers quality, then size. Recycles b. */
+              static ByteArrayOutputStream fit(Bitmap b) {
+                  ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                  int[] qs = {80, 70, 60, 50};
+                  boolean fits = false;
+                  for (int step = 0; step < 8 && !fits; step++) {
+                      for (int q : qs) {
+                          bo.reset();
+                          b.compress(Bitmap.CompressFormat.JPEG, q, bo);
+                          if (bo.size() <= TARGET) { fits = true; break; }
+                      }
+                      if (fits || Math.max(b.getWidth(), b.getHeight()) < 500) break;
+                      Bitmap s2 = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * 0.8f)), Math.max(1, Math.round(b.getHeight() * 0.8f)), true);
+                      if (s2 != b) b.recycle();
+                      b = s2;
+                  }
+                  b.recycle();
+                  return bo;
+              }
+
+              void write(Uri u, ByteArrayOutputStream bo) throws java.io.IOException {
+                  if (bo.size() == 0) return;
+                  try (OutputStream os = getContentResolver().openOutputStream(u, "wt")) {
+                      if (os != null) bo.writeTo(os);
+                  }
+              }
+
+              /**
+               * Crop chosen on the review screen, applied to the full camera photo.
+               * rot = 0/90/180/270 clockwise; x, y, w, h = crop box as parts (0..1) of the rotated picture.
+               */
+              boolean editInPlace(Uri u, int rot, double x, double y, double w, double h) {
+                  try {
+                      Bitmap b = decode(u, 3200);
+                      rot = ((rot % 360) + 360) % 360;
+                      if (rot != 0) {
+                          Matrix m = new Matrix();
+                          m.postRotate(rot);
+                          Bitmap r = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+                          if (r != b) b.recycle();
+                          b = r;
+                      }
+                      int W = b.getWidth(), H = b.getHeight();
+                      int cx = (int) Math.max(0, Math.min(W - 1, Math.round(x * W)));
+                      int cy = (int) Math.max(0, Math.min(H - 1, Math.round(y * H)));
+                      int cw = (int) Math.max(1, Math.min(W - cx, Math.round(w * W)));
+                      int ch = (int) Math.max(1, Math.min(H - cy, Math.round(h * H)));
+                      if (cx != 0 || cy != 0 || cw != W || ch != H) {
+                          Bitmap c = Bitmap.createBitmap(b, cx, cy, cw, ch);
+                          if (c != b) b.recycle();
+                          b = c;
+                      }
+                      int mx = Math.max(b.getWidth(), b.getHeight());
+                      if (mx > 1600) {
+                          float sc = 1600f / mx;
+                          Bitmap s2 = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * sc)), Math.max(1, Math.round(b.getHeight() * sc)), true);
                           if (s2 != b) b.recycle();
                           b = s2;
                       }
+                      write(u, fit(b));
+                      return true;
+                  } catch (Throwable e) { return false; }
+              }
+
+              /** Picture for the review screen (photo file is not changed). */
+              String preview(Uri u) {
+                  try {
+                      Bitmap b = decode(u, 1400);
+                      ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                      b.compress(Bitmap.CompressFormat.JPEG, 82, bo);
                       b.recycle();
-                      if (bo.size() == 0) return;
-                      try (OutputStream os = getContentResolver().openOutputStream(u, "wt")) {
-                          if (os != null) bo.writeTo(os);
-                      }
-                  } catch (Throwable ignored) { }
+                      return "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+                  } catch (Throwable e) { return ""; }
               }
 
               @Override
@@ -1403,10 +1707,19 @@ jobs:
                       deliver(code, name, false, folder);
                       return;
                   }
+                  // Review screen first (OK / Retake / Crop); the photo is shrunk only after OK
                   pool.execute(() -> {
-                      shrinkInPlace(uri);
                       final String real = displayName(uri, name);   // Android may add " (1)" if the name was taken
-                      runOnUiThread(() -> deliver(code, real, true, folder, uri.toString()));
+                      final String pic = preview(uri);
+                      if (pic.isEmpty()) {   // cannot show it: save as before
+                          shrinkInPlace(uri);
+                          runOnUiThread(() -> deliver(code, real, true, folder, uri.toString()));
+                          return;
+                      }
+                      final String js = "window.onPhotoReview ? window.onPhotoReview(" + q(code) + "," + q(real) + "," + q(folder) + ","
+                              + q(uri.toString()) + "," + q(pic) + ") : window.onPhotoResult(" + q(code) + "," + q(real) + ",true,"
+                              + q(folder) + "," + q(uri.toString()) + ")";
+                      runOnUiThread(() -> { if (pageReady) web.evaluateJavascript(js, null); else queuedJs = js; });
                   });
               }
 
