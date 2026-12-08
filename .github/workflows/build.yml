@@ -404,6 +404,20 @@ jobs:
             dialog{border:0;border-radius:14px;padding:14px;width:94%;max-width:520px}
             dialog textarea{width:100%;height:55vh;font:14px ui-monospace,Consolas,monospace}
             .tools{display:flex;flex-wrap:wrap;gap:8px}
+            .search{position:relative;margin-top:8px}
+            .search input{width:100%;font-size:16px;padding:10px 44px 10px 12px;border:0;border-radius:10px;background:#fff;color:var(--ink)}
+            .search button{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;
+              background:transparent;font-size:22px;color:var(--muted);display:none}
+            .search.on button{display:block}
+            .empty{color:var(--muted);text-align:center;padding:14px 4px}
+            .btn.wide{display:block;width:100%;margin-bottom:8px}
+            #photos{background:var(--card);border-radius:12px;padding:4px 8px}
+            .ph{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #eef1f4}
+            .ph:last-child{border-bottom:0}
+            .ph img,.ph .noimg{flex:none;width:56px;height:56px;border-radius:8px;object-fit:cover;background:#e3e8ed}
+            .ph .nm{flex:1;min-width:0;font:13px/1.3 ui-monospace,Consolas,monospace;word-break:break-word}
+            .ph .nm small{display:block;font:12px system-ui,sans-serif;color:var(--muted)}
+            .ph .del{flex:none;width:48px;height:48px;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:20px;color:var(--bad)}
           </style>
           </head>
           <body>
@@ -411,6 +425,10 @@ jobs:
             <h1>⚓ Mooring Camera</h1>
             <div class="bar"><div id="barFill"></div></div>
             <div id="prog">0 / 0</div>
+            <div class="search" id="searchBox">
+              <input id="q" type="text" placeholder="🔍 Search: job no., fitting, description, photo" autocomplete="off" spellcheck="false" enterkeyhint="search">
+              <button id="qClear" aria-label="Clear search">×</button>
+            </div>
           </header>
 
           <div class="wrap">
@@ -425,8 +443,9 @@ jobs:
               <button class="btn primary" id="otherBtn">📷</button>
             </div>
 
-            <h2>Saved this session</h2>
-            <div id="log"><div style="color:#999">nothing yet</div></div>
+            <h2 id="photosTitle">Photos this round</h2>
+            <div class="hint">Wrong photo? Tap 🗑 — it is deleted from the phone and the tick comes off, so you can take it again. Tap a photo to see it full size.</div>
+            <div id="photos"><div class="empty">nothing yet</div></div>
 
             <h2>Settings</h2>
             <div class="tools">
@@ -493,9 +512,12 @@ jobs:
 
           let listText = store.get("mc_list3", DEFAULT_LIST);
           let counts = store.get("mc_counts", {});   // "MF-A02S" -> number of photos saved
-          let log = store.get("mc_log", []);
+          /* photos taken this round: [{id, code, name, folder, uri, req}] — used for the list, search and delete */
+          let photos = store.get("mc_photos", null);
           let fittings = [];                          // [{base, sides:[...], desc}]
           let pending = null;                         // name waiting for camera
+          let query = "";                             // search text
+          const thumbs = {};                          // uri -> data: URL (previews, memory only)
 
           function parseList(t){
             const out = [];
@@ -524,6 +546,27 @@ jobs:
           function isDone(n){ return (counts[n]||0) >= needOf(n); }
           function nextName(){ return allNames().find(n=>!isDone(n)); }
 
+          /* "16. MF-A02 P (2).jpg" -> "MF-A02P" (only for entries saved by older versions, which kept just the file name) */
+          function codeFromFile(fname){
+            const stem = String(fname).replace(/\.[a-z]+$/i,"").replace(/\s*\(\d+\)$/,"");
+            const n = allNames().find(x=>fileBase(x)===stem);
+            if(n) return n;
+            const m = stem.match(/(MF-[A-Z]\d{2})(?: ([PSC]))?$/);
+            return m ? m[1]+(m[2]||"") : "";
+          }
+          function newId(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+          function savePhotos(){ store.set("mc_photos", photos); }
+
+          /* ---- search ---- */
+          function norm(s){ return String(s).toLowerCase().replace(/[^0-9a-zа-яё]/g,""); }
+          function terms(){ return query.trim().split(/\s+/).map(norm).filter(Boolean); }
+          function matches(hay, ts){ return ts.every(t=>hay.includes(t)); }
+          function fittingHay(f){
+            const short = f.custom ? "" : f.base.slice(3,4) + (+f.base.slice(4));   // MF-F02 -> f2
+            return norm(`${f.no}. ${f.base} ${f.sides.join(" ")} ${f.desc}`) + "|" + norm(short) + "|" + norm(f.base.slice(3));
+          }
+          function photoHay(p){ return norm(`${p.name} ${p.folder||""} ${p.code||""}`); }
+
           function render(){
             fittings = parseList(listText);
             const names = allNames();
@@ -536,8 +579,23 @@ jobs:
             if(nx){ nb.disabled=false; nb.innerHTML = `📷 ${esc(fileBase(nx))}<small>tap to take the next photo</small>`; nb.onclick = ()=>shoot(nx); }
             else { nb.disabled=true; nb.innerHTML = `✓ All done<small>copy Pictures/Moorings to the PC by USB</small>`; }
 
+            const ts = terms();
+            $("searchBox").classList.toggle("on", !!query);
+            const shown = ts.length ? fittings.filter(f=>matches(fittingHay(f), ts)) : fittings;
             const box = $("cards"); box.innerHTML = "";
-            fittings.forEach(f=>{
+            if(ts.length && !shown.length){
+              const e = document.createElement("div"); e.className = "empty";
+              e.textContent = "No fitting matches “" + query.trim() + "”";
+              box.appendChild(e);
+              const code = typedCode(query);
+              if(code){
+                const b = document.createElement("button"); b.className = "btn primary wide";
+                b.textContent = "📷 Photograph " + code + " (not in the list)";
+                b.onclick = ()=>shoot(code);
+                box.appendChild(b);
+              }
+            }
+            shown.forEach(f=>{
               const c = document.createElement("div");
               c.className = "card" + (f.sides.every(s=>isDone(f.base+s)) ? " alldone" : "");
               c.innerHTML = `<div class="code${f.custom ? " long" : ""}">${f.no ? f.no+". " : ""}${esc(f.base)}</div><div class="desc">${esc(f.desc)}</div>`;
@@ -554,29 +612,100 @@ jobs:
               box.appendChild(c);
             });
 
-            const lg = $("log");
-            lg.innerHTML = log.length ? log.slice().reverse().map(x=>`<div>${esc(x)}</div>`).join("") : `<div style="color:#999">nothing yet</div>`;
+            renderPhotos(ts);
           }
+
+          function renderPhotos(ts){
+            const box = $("photos");
+            const fitHay = code=>{
+              const f = fittings.find(x=>code===x.base || (code.startsWith(x.base) && code.length===x.base.length+1));
+              return f ? fittingHay(f) : "";
+            };
+            const list = photos.slice().reverse().filter(p=>!ts.length || matches(photoHay(p), ts) || (p.code && matches(fitHay(p.code), ts)));
+            $("photosTitle").textContent = "Photos this round (" + (ts.length ? list.length + " of " + photos.length : photos.length) + ")";
+            box.innerHTML = "";
+            if(!list.length){
+              box.innerHTML = `<div class="empty">${photos.length ? "no photo matches" : "nothing yet"}</div>`;
+              return;
+            }
+            const need = [];
+            list.forEach(p=>{
+              const row = document.createElement("div"); row.className = "ph";
+              const pic = document.createElement(p.uri && thumbs[p.uri] ? "img" : "div");
+              if(pic.tagName==="IMG"){ pic.src = thumbs[p.uri]; pic.alt = ""; } else { pic.className = "noimg"; if(p.uri && !(p.uri in thumbs)) need.push([p.uri, pic]); }
+              const nm = document.createElement("div"); nm.className = "nm";
+              nm.innerHTML = esc(p.name) + (p.folder && p.folder !== "Moorings" ? `<small>${esc(p.folder)}</small>` : "");
+              const view = ()=>{ if(p.uri && window.Android && Android.openPhoto) Android.openPhoto(p.uri); else toast("Preview works for photos taken with this version"); };
+              pic.onclick = view; nm.onclick = view;
+              const del = document.createElement("button"); del.className = "del"; del.textContent = "🗑";
+              del.setAttribute("aria-label", "Delete " + p.name);
+              del.onclick = ()=>deletePhoto(p.id);
+              row.appendChild(pic); row.appendChild(nm); row.appendChild(del);
+              box.appendChild(row);
+            });
+            loadThumbs(need);
+          }
+          /* previews are fetched one by one so the screen stays responsive */
+          function loadThumbs(need){
+            if(!need.length || !(window.Android && Android.photoThumb)) return;
+            const [uri, holder] = need.shift();
+            setTimeout(()=>{
+              let src = "";
+              try { src = Android.photoThumb(uri) || ""; } catch(e){}
+              thumbs[uri] = src;
+              if(src && holder.isConnected){
+                const img = document.createElement("img"); img.src = src; img.alt = ""; img.onclick = holder.onclick;
+                holder.replaceWith(img);
+              }
+              loadThumbs(need);
+            }, 0);
+          }
+
+          /* ---- delete a wrong photo ---- */
+          function deletePhoto(id){
+            const p = photos.find(x=>x.id===id);
+            if(!p) return;
+            if(!confirm(`Delete photo “${p.name}”?\n\nIt is removed from the phone and the tick comes off, so you can take it again.`)) return;
+            if(window.Android && Android.deletePhoto) Android.deletePhoto(p.id, p.uri||"", p.name, p.folder||"");
+            else onPhotoDeleted(p.id, true, "web");
+          }
+          window.onPhotoDeleted = (id, ok, how)=>{
+            const p = photos.find(x=>x.id===id);
+            if(!ok){ toast(how==="cancelled" ? "Not deleted" : "Could not delete the photo"); return; }
+            if(!p) return;
+            photos = photos.filter(x=>x.id!==id); savePhotos();
+            if(p.code && counts[p.code]){ counts[p.code]--; if(counts[p.code]<=0) delete counts[p.code]; store.set("mc_counts", counts); }
+            if(p.uri) delete thumbs[p.uri];
+            toast(how==="missing" ? "Photo was already gone — tick removed"
+                : how==="web" ? "Removed from the list — delete the downloaded file yourself"
+                : "Deleted " + p.name);
+            render();
+          };
 
           /* ---- camera ---- */
           /* Native app: Android.takePhoto(code, fileName) opens the camera and saves to Pictures/Moorings */
-          window.onPhotoResult = (code, fname, ok, folder)=>{
+          window.onPhotoResult = (code, fname, ok, folder, uri)=>{
             if(!ok){ toast("Photo not saved"); return; }
             folder = folder || "Moorings";
             const prevFolder = store.get("mc_folder", "Moorings");
             store.set("mc_folder", folder);
             counts[code] = (counts[code]||0) + 1; store.set("mc_counts", counts);
-            log.push(fname); store.set("mc_log", log);
+            photos.push({id:newId(), code, name:fname, folder, uri:uri||""}); savePhotos();
             if(folder !== prevFolder && folder !== "Moorings") toast("10 MB reached \u2192 now saving to Pictures/" + folder);
             else toast("Saved " + fname + (folder !== "Moorings" ? " \u00b7 " + folder : ""));
             if(navigator.vibrate) navigator.vibrate(60);
             render();
           };
+          /* next free file name: after a delete, "(2)" may be free again while "(3)" still exists */
+          function freeName(name, ext){
+            const fb = fileBase(name);
+            let k = (counts[name]||0) + 1, f;
+            do { f = k===1 ? `${fb}${ext}` : `${fb} (${k})${ext}`; k++; } while(photos.some(p=>p.name===f));
+            return f;
+          }
           function shoot(name){
             if(window.Android){
-              const k = (counts[name]||0) + 1;
-              const fb = fileBase(name);
-              Android.takePhoto(name, k===1 ? `${fb}.jpg` : `${fb} (${k}).jpg`);
+              Android.takePhoto(name, freeName(name, ".jpg"));
               return;
             }
             pending = name;
@@ -591,11 +720,10 @@ jobs:
             if(!file || !name) return;
             const k = (counts[name]||0) + 1;
             const ext = (file.name.match(/\.(jpe?g|png|heic|webp)$/i)||[".jpg"])[0].toLowerCase().replace(".jpeg",".jpg");
-            const fb = fileBase(name);
-            const fname = k===1 ? `${fb}${ext}` : `${fb} (${k})${ext}`;
+            const fname = freeName(name, ext);
             download(file, fname);
             counts[name] = k; store.set("mc_counts", counts);
-            log.push(fname); store.set("mc_log", log);
+            photos.push({id:newId(), code:name, name:fname, folder:"", uri:""}); savePhotos();
             toast("Saved " + fname);
             if(navigator.vibrate) navigator.vibrate(60);
             render();
@@ -609,12 +737,28 @@ jobs:
           }
 
           /* ---- other number ---- */
-          $("otherBtn").onclick = ()=>{
-            let s = $("other").value.toUpperCase().replace(/[^A-Z0-9]/g,"");
+          function typedCode(v){
+            let s = String(v).toUpperCase().replace(/[^A-Z0-9]/g,"");
             if(s.startsWith("MF")) s = s.slice(2);
             const m = s.match(/^([A-Z])(\d{1,2})([PSC])?$/);
-            if(!m){ toast("Type like F21P, S13, F11C"); return; }
-            shoot("MF-"+m[1]+m[2].padStart(2,"0")+(m[3]||""));
+            return m ? "MF-"+m[1]+m[2].padStart(2,"0")+(m[3]||"") : "";
+          }
+          $("otherBtn").onclick = ()=>{
+            const code = typedCode($("other").value);
+            if(!code){ toast("Type like F21P, S13, F11C"); return; }
+            shoot(code);
+          };
+
+          /* ---- search box ---- */
+          $("q").addEventListener("input", e=>{ query = e.target.value; render(); window.scrollTo(0,0); });
+          $("q").addEventListener("keydown", e=>{ if(e.key==="Enter") e.target.blur(); });
+          function clearSearch(){ query = ""; $("q").value = ""; render(); }
+          $("qClear").onclick = ()=>{ clearSearch(); $("q").focus(); };
+          /* Back key: first clears the search, then closes the app */
+          window.handleBack = ()=>{
+            if($("dlg").open){ $("dlg").close(); return true; }
+            if(query){ clearSearch(); return true; }
+            return false;
           };
 
           /* ---- settings ---- */
@@ -623,13 +767,19 @@ jobs:
           $("dlgDefault").onclick = ()=>{ $("listText").value = DEFAULT_LIST; };
           $("dlgSave").onclick = ()=>{ listText = $("listText").value; store.set("mc_list3", listText); $("dlg").close(); render(); };
           $("resetBtn").onclick = ()=>{
-            if(!confirm("Start a new round? Ticks are cleared. Photos already saved stay on the phone.")) return;
-            counts = {}; log = []; store.set("mc_counts", counts); store.set("mc_log", log); render();
+            if(!confirm("Start a new round? Ticks and the photo list are cleared. Photos already saved stay on the phone.")) return;
+            counts = {}; photos = []; store.set("mc_counts", counts); savePhotos(); store.set("mc_log", []); render();
           };
 
           function esc(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
           let tt; function toast(m){ const t=$("toast"); t.textContent=m; t.style.opacity=1; clearTimeout(tt); tt=setTimeout(()=>t.style.opacity=0,2000); }
 
+          /* first start after the update: turn the old "saved this session" list into photo entries */
+          if(!Array.isArray(photos)){
+            fittings = parseList(listText);
+            photos = store.get("mc_log", []).map(n=>({id:newId(), code:codeFromFile(n), name:n, folder:"", uri:""}));
+            savePhotos();
+          }
           render();
           $("aboutBtn").onclick = ()=>Engine.about();
           (function(){
@@ -928,7 +1078,9 @@ jobs:
           package com.mooring.camera;
 
           import android.app.Activity;
+          import android.app.RecoverableSecurityException;
           import android.content.ActivityNotFoundException;
+          import android.content.IntentSender;
           import android.content.ContentValues;
           import android.content.Intent;
           import android.content.ContentUris;
@@ -937,12 +1089,15 @@ jobs:
           import android.graphics.Bitmap;
           import android.graphics.ImageDecoder;
           import android.net.Uri;
+          import android.os.Build;
           import android.os.Bundle;
           import android.os.Environment;
           import android.os.Handler;
           import android.os.Looper;
           import android.os.ParcelFileDescriptor;
           import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.util.Size;
           import android.webkit.JavascriptInterface;
           import android.webkit.WebChromeClient;
           import android.webkit.WebResourceRequest;
@@ -954,6 +1109,7 @@ jobs:
 
           import java.io.ByteArrayOutputStream;
           import java.io.OutputStream;
+          import java.util.Collections;
 
           import java.util.concurrent.ExecutorService;
           import java.util.concurrent.Executors;
@@ -966,12 +1122,16 @@ jobs:
            */
           public class MainActivity extends EngineActivity {
               private static final int REQ_CAMERA = 1;
+              private static final int REQ_DELETE = 2;
               /** Each photo is shrunk to about 200 KB; one folder (VMA attachment) may hold up to 10 MB, then "Moorings part 2"… */
               static final int TARGET = 200 * 1024;
               static final long FOLDER_LIMIT = 10L * 1024 * 1024 - 220 * 1024;
               static final Uri EXT = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
               private String queuedJs = null;
               private SharedPreferences prefs;
+              /** Photo waiting for the user to allow deletion in Android's own dialog. */
+              private String delId = null;
+              private Uri delUri = null;
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
@@ -995,6 +1155,104 @@ jobs:
                   public void takePhoto(final String code, final String fileName) {
                       runOnUiThread(() -> startCamera(code, fileName));
                   }
+
+                  /** Deletes one of our photos (only inside Pictures/Moorings…). Answer: window.onPhotoDeleted(id, ok, how). */
+                  @JavascriptInterface
+                  public void deletePhoto(final String id, final String uri, final String name, final String folder) {
+                      pool.execute(() -> removePhoto(id, uri, name, folder));
+                  }
+
+                  /** Small preview as a data: URL, or "" if the photo is gone. */
+                  @JavascriptInterface
+                  public String photoThumb(final String uri) {
+                      Uri u = ours(uri);
+                      if (u == null) return "";
+                      try {
+                          Bitmap b = getContentResolver().loadThumbnail(u, new Size(160, 160), null);
+                          ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                          b.compress(Bitmap.CompressFormat.JPEG, 70, bo);
+                          b.recycle();
+                          return "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+                      } catch (Throwable e) { return ""; }
+                  }
+
+                  /** Opens the photo full size in the phone's photo viewer. */
+                  @JavascriptInterface
+                  public void openPhoto(final String uri) {
+                      final Uri u = ours(uri);
+                      if (u == null) { js("window.toast&&toast('Photo not found on the phone')"); return; }
+                      runOnUiThread(() -> {
+                          try {
+                              Intent i = new Intent(Intent.ACTION_VIEW);
+                              i.setDataAndType(u, "image/jpeg");
+                              i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                              startActivity(i);
+                          } catch (Exception e) { js("window.toast&&toast('No photo viewer found')"); }
+                      });
+                  }
+              }
+
+              /** The uri only if it is a photo in Pictures/Moorings… (the app never touches other pictures). */
+              Uri ours(String uri) {
+                  if (uri == null || !uri.startsWith("content://media/")) return null;
+                  Uri u = Uri.parse(uri);
+                  try (Cursor c = getContentResolver().query(u, new String[]{MediaStore.Images.Media.RELATIVE_PATH}, null, null, null)) {
+                      if (c != null && c.moveToFirst()) {
+                          String rel = c.getString(0);
+                          if (rel != null && rel.startsWith(Environment.DIRECTORY_PICTURES + "/Moorings")) return u;
+                      }
+                  } catch (Exception ignored) { }
+                  return null;
+              }
+
+              /** Entries from older versions have no uri: newest photo with that name in Pictures/Moorings…. */
+              Uri findByName(String name, String folder) {
+                  if (name == null || name.isEmpty()) return null;
+                  String rel = Environment.DIRECTORY_PICTURES + "/" + (folder == null || folder.isEmpty() ? "Moorings%" : folder + "/");
+                  try (Cursor c = getContentResolver().query(EXT, new String[]{MediaStore.Images.Media._ID},
+                          MediaStore.Images.Media.DISPLAY_NAME + "=? AND " + MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?",
+                          new String[]{name, rel}, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
+                      if (c != null && c.moveToFirst()) return ContentUris.withAppendedId(EXT, c.getLong(0));
+                  } catch (Exception ignored) { }
+                  return null;
+              }
+
+              String displayName(Uri u, String fallback) {
+                  try (Cursor c = getContentResolver().query(u, new String[]{MediaStore.Images.Media.DISPLAY_NAME}, null, null, null)) {
+                      if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
+                  } catch (Exception ignored) { }
+                  return fallback;
+              }
+
+              private void removePhoto(String id, String uri, String name, String folder) {
+                  Uri u = ours(uri);
+                  if (u == null) u = findByName(name, folder);
+                  if (u == null) { deleted(id, true, "missing"); return; }   // already gone (e.g. deleted in Gallery)
+                  try {
+                      int n = getContentResolver().delete(u, null, null);
+                      deleted(id, n > 0, n > 0 ? "deleted" : "failed");
+                  } catch (SecurityException e) {
+                      // Photo made by an earlier install of the app: Android asks the user to allow deleting it
+                      try {
+                          IntentSender is;
+                          if (Build.VERSION.SDK_INT >= 30) {
+                              is = MediaStore.createDeleteRequest(getContentResolver(), Collections.singletonList(u)).getIntentSender();
+                          } else if (e instanceof RecoverableSecurityException) {
+                              is = ((RecoverableSecurityException) e).getUserAction().getActionIntent().getIntentSender();
+                          } else { deleted(id, false, "failed"); return; }
+                          final IntentSender sender = is;
+                          final Uri target = u;
+                          runOnUiThread(() -> {
+                              delId = id; delUri = target;
+                              try { startIntentSenderForResult(sender, REQ_DELETE, null, 0, 0, 0); }
+                              catch (Exception ex) { delId = null; delUri = null; deleted(id, false, "failed"); }
+                          });
+                      } catch (Exception ex) { deleted(id, false, "failed"); }
+                  } catch (Exception e) { deleted(id, false, "failed"); }
+              }
+
+              private void deleted(String id, boolean ok, String how) {
+                  js("window.onPhotoDeleted&&window.onPhotoDeleted(" + q(id) + "," + ok + "," + q(how) + ")");
               }
 
               private void startCamera(String code, String fileName) {
@@ -1087,6 +1345,18 @@ jobs:
               @Override
               protected void onActivityResult(int requestCode, int resultCode, Intent data) {
                   super.onActivityResult(requestCode, resultCode, data);
+                  if (requestCode == REQ_DELETE) {
+                      final String id = delId; final Uri u = delUri;
+                      delId = null; delUri = null;
+                      if (id == null) return;
+                      if (resultCode != RESULT_OK) { deleted(id, false, "cancelled"); return; }
+                      if (Build.VERSION.SDK_INT >= 30) { deleted(id, true, "deleted"); return; }
+                      pool.execute(() -> {   // Android 10: permission given, now delete
+                          try { deleted(id, getContentResolver().delete(u, null, null) > 0, "deleted"); }
+                          catch (Exception e) { deleted(id, false, "failed"); }
+                      });
+                      return;
+                  }
                   if (requestCode != REQ_CAMERA) return;
                   String u = prefs.getString("uri", null);
                   String code = prefs.getString("code", "");
@@ -1107,12 +1377,19 @@ jobs:
                       deliver(code, name, false, folder);
                       return;
                   }
-                  pool.execute(() -> { shrinkInPlace(uri); runOnUiThread(() -> deliver(code, name, true, folder)); });
+                  pool.execute(() -> {
+                      shrinkInPlace(uri);
+                      final String real = displayName(uri, name);   // Android may add " (1)" if the name was taken
+                      runOnUiThread(() -> deliver(code, real, true, folder, uri.toString()));
+                  });
               }
 
-              private void deliver(String code, String fileName, boolean ok, String folder) {
+              private void deliver(String code, String fileName, boolean ok, String folder) { deliver(code, fileName, ok, folder, ""); }
+
+              private void deliver(String code, String fileName, boolean ok, String folder, String uri) {
                   String js = "window.onPhotoResult && window.onPhotoResult("
-                          + JSONObject.quote(code) + "," + JSONObject.quote(fileName) + "," + ok + "," + JSONObject.quote(folder) + ")";
+                          + JSONObject.quote(code) + "," + JSONObject.quote(fileName) + "," + ok + "," + JSONObject.quote(folder)
+                          + "," + JSONObject.quote(uri) + ")";
                   if (pageReady) web.evaluateJavascript(js, null);
                   else queuedJs = js;
               }
