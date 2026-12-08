@@ -411,13 +411,16 @@ jobs:
             .search.on button{display:block}
             .empty{color:var(--muted);text-align:center;padding:14px 4px}
             .btn.wide{display:block;width:100%;margin-bottom:8px}
-            #photos{background:var(--card);border-radius:12px;padding:4px 8px}
-            .ph{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #eef1f4}
-            .ph:last-child{border-bottom:0}
-            .ph img,.ph .noimg{flex:none;width:56px;height:56px;border-radius:8px;object-fit:cover;background:#e3e8ed}
-            .ph .nm{flex:1;min-width:0;font:13px/1.3 ui-monospace,Consolas,monospace;word-break:break-word}
-            .ph .nm small{display:block;font:12px system-ui,sans-serif;color:var(--muted)}
-            .ph .del{flex:none;width:48px;height:48px;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:20px;color:var(--bad)}
+            .shot{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+            .shot.press{transform:scale(.92);transition:transform .45s}
+            #sheet{margin:auto auto 0;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:16px 16px 20px}
+            #sheet::backdrop{background:rgba(0,0,0,.45)}
+            #sheet h3{margin:0 0 10px;font:700 18px ui-monospace,Consolas,monospace}
+            .sp{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #eef1f4}
+            .sp img,.sp .noimg{flex:none;width:72px;height:72px;border-radius:10px;object-fit:cover;background:#e3e8ed}
+            .sp .nm{flex:1;min-width:0;font:13px/1.3 ui-monospace,Consolas,monospace;word-break:break-word}
+            .sp .del{flex:none;min-height:48px;border:0;border-radius:10px;padding:0 14px;background:var(--bad);color:#fff;font-size:15px;font-weight:700}
+            #sheetClose{display:block;width:100%;margin-top:12px}
           </style>
           </head>
           <body>
@@ -426,14 +429,14 @@ jobs:
             <div class="bar"><div id="barFill"></div></div>
             <div id="prog">0 / 0</div>
             <div class="search" id="searchBox">
-              <input id="q" type="text" placeholder="🔍 Search: job no., fitting, description, photo" autocomplete="off" spellcheck="false" enterkeyhint="search">
+              <input id="q" type="text" placeholder="🔍 Search: job no., fitting, description" autocomplete="off" spellcheck="false" enterkeyhint="search">
               <button id="qClear" aria-label="Clear search">×</button>
             </div>
           </header>
 
           <div class="wrap">
             <button id="nextBtn">📷 Next</button>
-            <div class="hint">Photo is saved straight away to <b>Pictures/Moorings</b> with the job number and fitting name, e.g. <b>16. MF-A02 P.jpg</b>, shrunk to about 200 KB. Over 10 MB, new photos go to <b>Moorings part 2</b>. No internet needed.</div>
+            <div class="hint">Photo is saved straight away to <b>Pictures/Moorings</b> with the job number and fitting name, e.g. <b>16. MF-A02 P.jpg</b>, shrunk to about 200 KB. Over 10 MB, new photos go to <b>Moorings part 2</b>. No internet needed. Wrong photo? <b>Press and hold</b> the green button to delete it.</div>
 
             <div id="cards"></div>
 
@@ -442,10 +445,6 @@ jobs:
               <input id="other" placeholder="e.g. F21P" autocomplete="off" spellcheck="false">
               <button class="btn primary" id="otherBtn">📷</button>
             </div>
-
-            <h2 id="photosTitle">Photos this round</h2>
-            <div class="hint">Wrong photo? Tap 🗑 — it is deleted from the phone and the tick comes off, so you can take it again. Tap a photo to see it full size.</div>
-            <div id="photos"><div class="empty">nothing yet</div></div>
 
             <h2>Settings</h2>
             <div class="tools">
@@ -465,6 +464,12 @@ jobs:
               <button class="btn" id="dlgCancel">Cancel</button>
               <button class="btn primary" id="dlgSave">Save</button>
             </div>
+          </dialog>
+
+          <dialog id="sheet">
+            <h3 id="sheetTitle"></h3>
+            <div id="sheetBody"></div>
+            <button class="btn" id="sheetClose">Cancel</button>
           </dialog>
 
           <input type="file" id="cam" accept="image/*" capture="environment" style="display:none">
@@ -565,7 +570,6 @@ jobs:
             const short = f.custom ? "" : f.base.slice(3,4) + (+f.base.slice(4));   // MF-F02 -> f2
             return norm(`${f.no}. ${f.base} ${f.sides.join(" ")} ${f.desc}`) + "|" + norm(short) + "|" + norm(f.base.slice(3));
           }
-          function photoHay(p){ return norm(`${p.name} ${p.folder||""} ${p.code||""}`); }
 
           function render(){
             fittings = parseList(listText);
@@ -606,45 +610,66 @@ jobs:
                 b.className = "shot" + (k>=need ? " done" : "");
                 b.innerHTML = need>1 ? `📷 ${Math.min(k,need)}/${need}` + (k>need ? `<span class="cnt">${k}</span>` : "")
                                      : (s || "📷") + (k>1 ? `<span class="cnt">${k}</span>` : "");
-                b.onclick = ()=>shoot(n);
+                holdable(b, ()=>shoot(n), ()=>openSheet(n));
                 c.appendChild(b);
               });
               box.appendChild(c);
             });
 
-            renderPhotos(ts);
           }
 
-          function renderPhotos(ts){
-            const box = $("photos");
-            const fitHay = code=>{
-              const f = fittings.find(x=>code===x.base || (code.startsWith(x.base) && code.length===x.base.length+1));
-              return f ? fittingHay(f) : "";
-            };
-            const list = photos.slice().reverse().filter(p=>!ts.length || matches(photoHay(p), ts) || (p.code && matches(fitHay(p.code), ts)));
-            $("photosTitle").textContent = "Photos this round (" + (ts.length ? list.length + " of " + photos.length : photos.length) + ")";
-            box.innerHTML = "";
-            if(!list.length){
-              box.innerHTML = `<div class="empty">${photos.length ? "no photo matches" : "nothing yet"}</div>`;
-              return;
-            }
+          /* tap = take a photo, press and hold = sheet with this side's photos and Delete */
+          function holdable(b, tap, hold){
+            let t = null, held = false, x0 = 0, y0 = 0;
+            const stop = ()=>{ clearTimeout(t); t = null; b.classList.remove("press"); };
+            b.addEventListener("pointerdown", e=>{
+              held = false; x0 = e.clientX; y0 = e.clientY; b.classList.add("press");
+              t = setTimeout(()=>{ t = null; held = true; b.classList.remove("press"); if(navigator.vibrate) navigator.vibrate(40); hold(); }, 500);
+            });
+            b.addEventListener("pointermove", e=>{ if(t && Math.hypot(e.clientX-x0, e.clientY-y0) > 12) stop(); });
+            b.addEventListener("pointerup", stop);
+            b.addEventListener("pointercancel", stop);
+            b.addEventListener("pointerleave", stop);
+            b.addEventListener("contextmenu", e=>e.preventDefault());
+            b.addEventListener("click", e=>{ if(held){ held = false; e.preventDefault(); return; } tap(); });
+          }
+
+          let sheetCode = null;
+          function openSheet(code){
+            const list = photos.filter(p=>p.code===code);
+            if(!list.length && !(counts[code]>0)){ toast("No photo yet — tap to take one"); return; }
+            sheetCode = code;
+            $("sheetTitle").textContent = fileBase(code);
+            const box = $("sheetBody"); box.innerHTML = "";
             const need = [];
-            list.forEach(p=>{
-              const row = document.createElement("div"); row.className = "ph";
+            list.slice().reverse().forEach(p=>{
+              const row = document.createElement("div"); row.className = "sp";
               const pic = document.createElement(p.uri && thumbs[p.uri] ? "img" : "div");
               if(pic.tagName==="IMG"){ pic.src = thumbs[p.uri]; pic.alt = ""; } else { pic.className = "noimg"; if(p.uri && !(p.uri in thumbs)) need.push([p.uri, pic]); }
               const nm = document.createElement("div"); nm.className = "nm";
-              nm.innerHTML = esc(p.name) + (p.folder && p.folder !== "Moorings" ? `<small>${esc(p.folder)}</small>` : "");
-              const view = ()=>{ if(p.uri && window.Android && Android.openPhoto) Android.openPhoto(p.uri); else toast("Preview works for photos taken with this version"); };
+              nm.innerHTML = esc(p.name) + (p.folder && p.folder !== "Moorings" ? `<br><small>${esc(p.folder)}</small>` : "");
+              const view = ()=>{ if(p.uri && window.Android && Android.openPhoto) Android.openPhoto(p.uri); };
               pic.onclick = view; nm.onclick = view;
-              const del = document.createElement("button"); del.className = "del"; del.textContent = "🗑";
-              del.setAttribute("aria-label", "Delete " + p.name);
-              del.onclick = ()=>deletePhoto(p.id);
+              const del = document.createElement("button"); del.className = "del"; del.textContent = "🗑 Delete";
+              del.onclick = ()=>{ del.disabled = true; deletePhoto(p.id); };
               row.appendChild(pic); row.appendChild(nm); row.appendChild(del);
               box.appendChild(row);
             });
+            const extra = (counts[code]||0) - list.length;   // ticks with no photo record (older versions)
+            if(extra > 0){
+              const row = document.createElement("div"); row.className = "sp";
+              row.innerHTML = `<div class="nm">Tick without a saved photo record</div>`;
+              const del = document.createElement("button"); del.className = "del"; del.textContent = "Remove tick";
+              del.onclick = ()=>{ counts[code]--; if(counts[code]<=0) delete counts[code]; store.set("mc_counts", counts); closeSheet(); toast("Tick removed"); render(); };
+              row.appendChild(del); box.appendChild(row);
+            }
+            $("sheet").showModal();
             loadThumbs(need);
           }
+          function closeSheet(){ sheetCode = null; if($("sheet").open) $("sheet").close(); }
+          $("sheetClose").onclick = closeSheet;
+          $("sheet").addEventListener("click", e=>{ if(e.target===$("sheet")) closeSheet(); });   // tap outside closes
+
           /* previews are fetched one by one so the screen stays responsive */
           function loadThumbs(need){
             if(!need.length || !(window.Android && Android.photoThumb)) return;
@@ -665,13 +690,12 @@ jobs:
           function deletePhoto(id){
             const p = photos.find(x=>x.id===id);
             if(!p) return;
-            if(!confirm(`Delete photo “${p.name}”?\n\nIt is removed from the phone and the tick comes off, so you can take it again.`)) return;
             if(window.Android && Android.deletePhoto) Android.deletePhoto(p.id, p.uri||"", p.name, p.folder||"");
             else onPhotoDeleted(p.id, true, "web");
           }
           window.onPhotoDeleted = (id, ok, how)=>{
             const p = photos.find(x=>x.id===id);
-            if(!ok){ toast(how==="cancelled" ? "Not deleted" : "Could not delete the photo"); return; }
+            if(!ok){ toast(how==="cancelled" ? "Not deleted" : "Could not delete the photo"); if(sheetCode) openSheet(sheetCode); return; }
             if(!p) return;
             photos = photos.filter(x=>x.id!==id); savePhotos();
             if(p.code && counts[p.code]){ counts[p.code]--; if(counts[p.code]<=0) delete counts[p.code]; store.set("mc_counts", counts); }
@@ -679,6 +703,7 @@ jobs:
             toast(how==="missing" ? "Photo was already gone — tick removed"
                 : how==="web" ? "Removed from the list — delete the downloaded file yourself"
                 : "Deleted " + p.name);
+            closeSheet();
             render();
           };
 
@@ -756,6 +781,7 @@ jobs:
           $("qClear").onclick = ()=>{ clearSearch(); $("q").focus(); };
           /* Back key: first clears the search, then closes the app */
           window.handleBack = ()=>{
+            if($("sheet").open){ closeSheet(); return true; }
             if($("dlg").open){ $("dlg").close(); return true; }
             if(query){ clearSearch(); return true; }
             return false;
@@ -767,7 +793,7 @@ jobs:
           $("dlgDefault").onclick = ()=>{ $("listText").value = DEFAULT_LIST; };
           $("dlgSave").onclick = ()=>{ listText = $("listText").value; store.set("mc_list3", listText); $("dlg").close(); render(); };
           $("resetBtn").onclick = ()=>{
-            if(!confirm("Start a new round? Ticks and the photo list are cleared. Photos already saved stay on the phone.")) return;
+            if(!confirm("Start a new round? Ticks are cleared. Photos already saved stay on the phone.")) return;
             counts = {}; photos = []; store.set("mc_counts", counts); savePhotos(); store.set("mc_log", []); render();
           };
 
