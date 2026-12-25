@@ -1,4 +1,4 @@
-# Mooring Camera (Android, offline). Built with app-engine 1.0.2. The whole project lives in this one file.
+# Mooring Camera (Android, offline). Built with app-engine 1.1.0. The whole project lives in this one file.
 # Edit it on GitHub -> Commit -> new APK appears in Releases in 3-5 min,
 # phones see the yellow "New version available" bar and install it with one tap.
 # The Release also has MooringCamera.aab: the Google Play build (no self-update, no internet permission).
@@ -145,7 +145,7 @@ jobs:
           <!DOCTYPE html>
           <html lang="en">
           <head>
-          <script>/* app-engine 1.0.2 */window.APP_CONFIG={"name": "Mooring Camera", "lang": "en", "tagline": "Photograph every mooring fitting in order and tick it off, offline.", "data": ["The fittings list and ticks are kept in the app's storage on this phone.", "Photos are saved in Pictures/Moorings on this phone, each shrunk to about 200 KB. When that folder reaches 10 MB, new photos go to Pictures/Moorings part 2 (then part 3…)."], "permissions": [{"name": "Camera (through the camera app)", "why": "take fitting photos; the app never accesses the camera directly"}, {"name": "Internet", "why": "check for and download updates from GitHub", "github": true}, {"name": "Install apps", "why": "install a downloaded update through Android's installer, only after you confirm", "github": true}], "author": "coitodragon", "color": "#0B3D6B"};</script>
+          <script>/* app-engine 1.1.0 */window.APP_CONFIG={"name": "Mooring Camera", "lang": "en", "tagline": "Photograph every mooring fitting in order and tick it off, offline.", "data": ["The fittings list and ticks are kept in the app's storage on this phone.", "Photos are saved in Pictures/Moorings on this phone, all in one folder, each shrunk to about 200 KB."], "permissions": [{"name": "Camera (through the camera app)", "why": "take fitting photos; the app never accesses the camera directly"}, {"name": "Internet", "why": "check for and download updates from GitHub", "github": true}, {"name": "Install apps", "why": "install a downloaded update through Android's installer, only after you confirm", "github": true}], "author": "coitodragon", "color": "#0B3D6B"};</script>
           <script>
           /* app-engine web part: update bar, toast, "About" screen with principles and privacy policy.
              Needs window.APP_CONFIG (written by the generator from app.json). Public API: window.Engine */
@@ -474,7 +474,7 @@ jobs:
 
           <div class="wrap">
             <button id="nextBtn">📷 Next</button>
-            <div class="hint">Photo is saved straight away to <b>Pictures/Moorings</b> with the job number and fitting name, e.g. <b>16. MF-A02 P.jpg</b>, shrunk to about 200 KB. Over 10 MB, new photos go to <b>Moorings part 2</b>. No internet needed. Wrong photo? <b>Press and hold</b> the green button to delete it.</div>
+            <div class="hint">Photo is saved straight away to <b>Pictures/Moorings</b> with the job number and fitting name, e.g. <b>16. MF-A02 P.jpg</b>, shrunk to about 200 KB. All photos stay in this one folder. No internet needed. Wrong photo? <b>Press and hold</b> the green button to delete it.</div>
 
             <div id="cards"></div>
 
@@ -925,12 +925,9 @@ jobs:
             if(rv.on && (!uri || uri === rv.uri)) rvClose();
             if(!ok){ toast("Photo not saved"); return; }
             folder = folder || "Moorings";
-            const prevFolder = store.get("mc_folder", "Moorings");
-            store.set("mc_folder", folder);
             counts[code] = (counts[code]||0) + 1; store.set("mc_counts", counts);
             photos.push({id:newId(), code, name:fname, folder, uri:uri||""}); savePhotos();
-            if(folder !== prevFolder && folder !== "Moorings") toast("10 MB reached \u2192 now saving to Pictures/" + folder);
-            else toast("Saved " + fname + (folder !== "Moorings" ? " \u00b7 " + folder : ""));
+            toast("Saved " + fname);
             if(navigator.vibrate) navigator.vibrate(60);
             render();
           };
@@ -1368,9 +1365,9 @@ jobs:
           public class MainActivity extends EngineActivity {
               private static final int REQ_CAMERA = 1;
               private static final int REQ_DELETE = 2;
-              /** Each photo is shrunk to about 200 KB; one folder (VMA attachment) may hold up to 10 MB, then "Moorings part 2"… */
+              /** Each photo is shrunk to about 200 KB; all of them go to one folder, Pictures/Moorings. */
               static final int TARGET = 200 * 1024;
-              static final long FOLDER_LIMIT = 10L * 1024 * 1024 - 220 * 1024;
+              static final String FOLDER = "Moorings";
               static final Uri EXT = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
               private String queuedJs = null;
               private SharedPreferences prefs;
@@ -1528,7 +1525,7 @@ jobs:
                   ContentValues v = new ContentValues();
                   v.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
                   v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-                  String folder = freeFolder();
+                  String folder = FOLDER;
                   v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + folder);
                   Uri uri;
                   try {
@@ -1556,28 +1553,10 @@ jobs:
                   }
               }
 
-              /** First of "Moorings", "Moorings part 2", … that still has room for one more photo. */
-              String freeFolder() {
-                  for (int k = 1; k < 100; k++) {
-                      String f = k == 1 ? "Moorings" : "Moorings part " + k;
-                      if (folderBytes(Environment.DIRECTORY_PICTURES + "/" + f + "/") <= FOLDER_LIMIT) return f;
-                  }
-                  return "Moorings";
-              }
-
               long fileSize(Uri u) {
                   try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(u, "r")) {
                       return fd == null ? 0 : fd.getStatSize();
                   } catch (Exception e) { return 0; }
-              }
-
-              long folderBytes(String rel) {
-                  long sum = 0;
-                  try (Cursor c = getContentResolver().query(EXT, new String[]{MediaStore.Images.Media._ID},
-                          MediaStore.Images.Media.RELATIVE_PATH + "=?", new String[]{rel}, null)) {
-                      while (c != null && c.moveToNext()) sum += fileSize(ContentUris.withAppendedId(EXT, c.getLong(0)));
-                  } catch (Exception ignored) { }
-                  return sum;
               }
 
               /** Rewrites the photo as a JPEG of about 200 KB (EXIF rotation applied). Keeps the original if anything fails. */
@@ -1780,6 +1759,8 @@ jobs:
               static final long MAX_APK = 150L * 1024 * 1024;
               static final Pattern REPO = Pattern.compile("^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$");
               static final Pattern TAG = Pattern.compile("^build-(\\d{1,9})$");
+              static final Pattern RELTAG = Pattern.compile("^[a-z0-9][a-z0-9-]{0,40}$");
+              static final Pattern NUM = Pattern.compile("^\\s*(\\d{1,9})\\s*$");
               static final Pattern SHA = Pattern.compile("\\b([0-9a-f]{64})\\b");
 
               final Activity a;
@@ -1830,6 +1811,13 @@ jobs:
                   return REPO.matcher(r).matches() ? r : "";
               }
 
+              /** Optional fixed release tag in a shared downloads repo (app.json releaseTag). Empty = classic build-N releases. */
+              String tag() {
+                  int id = a.getResources().getIdentifier("release_tag", "string", a.getPackageName());
+                  String t = id == 0 ? "" : a.getString(id).trim();
+                  return RELTAG.matcher(t).matches() ? t : "";
+              }
+
               long myVersion() {
                   try { return a.getPackageManager().getPackageInfo(a.getPackageName(), 0).getLongVersionCode(); }
                   catch (Exception e) { return 0; }
@@ -1840,8 +1828,16 @@ jobs:
                   pool.execute(() -> {
                       long latest = 0;
                       try {
-                          String r = repo();
-                          if (!r.isEmpty()) {
+                          String r = repo(), t = tag();
+                          if (!r.isEmpty() && !t.isEmpty()) {
+                              HttpURLConnection c = open("https://github.com/" + r + "/releases/download/" + t + "/" + apkName + ".version", 8000);
+                              if (c.getResponseCode() == 200) {
+                                  checkHost(c);
+                                  Matcher m = NUM.matcher(readAll(c.getInputStream(), 64));
+                                  if (m.matches()) latest = Long.parseLong(m.group(1));
+                              }
+                              c.disconnect();
+                          } else if (!r.isEmpty()) {
                               HttpURLConnection c = open("https://api.github.com/repos/" + r + "/releases/latest", 8000);
                               c.setRequestProperty("Accept", "application/vnd.github+json");
                               if (c.getResponseCode() == 200) {
@@ -1896,7 +1892,10 @@ jobs:
                       String num = n == null ? "" : n.replaceAll("[^0-9]", "");
                       if (num.isEmpty() || num.length() > 9) throw new Exception("Bad version number");
                       if (Long.parseLong(num) <= myVersion()) throw new Exception("Already up to date");
-                      String base = "https://github.com/" + r + "/releases/download/build-" + num + "/";
+                      String t = tag();
+                      String base = t.isEmpty()
+                          ? "https://github.com/" + r + "/releases/download/build-" + num + "/"
+                          : "https://github.com/" + r + "/releases/download/" + t + "/";
 
                       String expected = fetchChecksum(base + apkName + ".sha256");
 
